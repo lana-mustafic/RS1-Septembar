@@ -17,6 +17,12 @@ Handler provjeri da li je ta narudžba dozvoljena, izračuna cijenu svake stavke
 
 ## Prvo: šta uopšte stiže u `request`
 
+**Tekst iz ispita**
+
+> Backend prima samo broj, kupca, napomenu i parove ProductId/Quantity. UnitPrice, LineAmount, TotalAmount i ItemsCount ne smiju biti preuzeti iz klijentskog izračuna.
+>
+> Backend ponovo provjerava podatke iz baze; cijena koju klijent prikazuje nije autoritativna.
+
 Korisnik **ne šalje cijene**. Šalje samo:
 
 | Polje | Primjer | Šta je |
@@ -79,6 +85,20 @@ Ovo je jedina metoda. Tu je cijela priča.
 
 ## 1. Očisti tekst
 
+**Tekst iz ispita**
+
+> Broj predračuna: nakon Trim 5–20 znakova i počinje sa PR- (case-sensitive).
+>
+> Kupac: obavezan, nakon Trim najviše 200 znakova.
+>
+> Napomena: nakon Trim najviše 500 znakova.
+>
+> Backend provjerava jedinstvenost broja među neobrisanim predračunima, Trim i case-insensitive, u handleru.
+>
+> Ako predračun ima više od pet stavki, napomena mora sadržavati barem jedan ne-whitespace znak nakon Trim.
+
+Dužinu, prefiks `PR-` i maksimalan broj znakova radi validator, prije nego što ovaj kod krene. Ove tri linije samo skidaju razmake, jer ispit kaže da se sve gleda **nakon Trim**.
+
 ```csharp
 var number = request.Number.Trim();
 var customerName = request.CustomerName.Trim();
@@ -100,6 +120,14 @@ U bazu ide ova očišćena verzija, ne sirovi unos.
 ---
 
 ## 2. Da li broj već postoji
+
+**Tekst iz ispita**
+
+> Backend provjerava jedinstvenost broja među neobrisanim predračunima, Trim i case-insensitive, u handleru. Dupli broj vraća HTTP 409. Ne traži se frontend uniqueness endpoint niti DB unique indeks.
+>
+> Osnovna validacija vraća 400. Dupli broj, ponovljen proizvod i nedostajuća napomena vraćaju 409 sa razumljivom porukom.
+>
+> Ako je bilo koja stavka neispravna, proizvod ne postoji, broj je dupli, isti proizvod je naveden dvaput ili nedostaje napomena za predračun sa više od pet stavki, ne smije se snimiti ni roditelj ni stavke.
 
 ```csharp
 var numberExists = await ctx.Proformas
@@ -123,6 +151,14 @@ Ako broj postoji, `throw` prekida metodu. Ništa ispod se ne izvrši i ništa se
 
 ## 3. Isti proizvod dva puta u listi
 
+**Tekst iz ispita**
+
+> Jedan proizvod smije se pojaviti najviše jednom u istom predračunu. Duplikat se odbija; nema automatskog spajanja i ništa se ne snima.
+>
+> Duplikat proizvoda: grupna FE/BE provjera, bez spajanja i bez snimanja konflikta.
+>
+> Ponovljen proizvod vraća 409 sa razumljivom porukom.
+
 ```csharp
 var productIds = request.Items.Select(i => i.ProductId).ToList();
 if (productIds.Count != productIds.Distinct().Count())
@@ -143,6 +179,14 @@ Ne spajaš količine. Dva reda istog proizvoda su greška, tačka.
 ---
 
 ## 4. Više od 5 stavki traži napomenu
+
+**Tekst iz ispita**
+
+> Ako predračun ima više od pet stavki, napomena mora sadržavati barem jedan ne-whitespace znak nakon Trim. Pravilo zavisi isključivo od broja stavki.
+>
+> FE revalidacija i BE pravilo za predračun sa više od pet stavki.
+>
+> Nedostajuća napomena vraća 409 sa razumljivom porukom. Ne smije se snimiti ni roditelj ni stavke.
 
 ```csharp
 if (request.Items.Count > 5 && string.IsNullOrWhiteSpace(note))
@@ -165,6 +209,14 @@ Opet 409, i opet se ništa ne snima.
 
 ## 5. Učitaj proizvode iz baze
 
+**Tekst iz ispita**
+
+> Proizvod: obavezan i pozitivan ProductId; backend provjerava postojanje neobrisanog proizvoda.
+>
+> Za svaku stavku backend čita trenutno stanje iz baze.
+>
+> Backend ponovo provjerava podatke iz baze; cijena koju klijent prikazuje nije autoritativna.
+
 ```csharp
 var products = await ctx.Products
     .Where(p => productIds.Contains(p.Id))
@@ -186,6 +238,14 @@ Obrisan proizvod ne uđe u rezultat, jer i proizvodi imaju filter `IsDeleted = f
 ---
 
 ## 6. Ako neki proizvod ne postoji — 400
+
+**Tekst iz ispita**
+
+> Osnovna validacija vraća 400.
+>
+> Nepostojeći ProductId u stavci je 400; greška ne smije završiti kao FK ili 500 izuzetak.
+>
+> Ako je bilo koja stavka neispravna ili proizvod ne postoji, ne smije se snimiti ni roditelj ni stavke.
 
 ```csharp
 foreach (var item in request.Items)
@@ -218,6 +278,14 @@ Zašto ne `new ValidationException("tekst")`? Postojeći handler grešaka čita 
 
 ## 7. Napravi prazan predračun
 
+**Tekst iz ispita**
+
+> UnitPrice, LineAmount, TotalAmount i ItemsCount ne smiju biti preuzeti iz klijentskog izračuna.
+>
+> Dozvoljeno je koristiti tracked EF entitete i jedan SaveChangesAsync nakon svih provjera.
+
+Nule su privremene. Pravi `ItemsCount` i `TotalAmount` dolaze tek kad se stavke izračunaju, u koraku 9.
+
 ```csharp
 var proforma = new ProformaEntity
 {
@@ -242,6 +310,21 @@ Ovo je objekat u memoriji, još nije u bazi. `Id` mu je još 0. Baza ga dodijeli
 ---
 
 ## 8. Svaka stavka: cijena, iznos, zbir
+
+**Tekst iz ispita**
+
+> Za svaku stavku čuva se proizvod, količina, jedinična cijena u trenutku izrade i iznos stavke.
+>
+> Za svaku stavku backend čita trenutno stanje iz baze:
+>
+> - UnitPrice = Product.Price (redovna cijena, bez popusta)
+> - LineAmount = Round(Quantity * UnitPrice, 2, AwayFromZero)
+>
+> Predračun ne mijenja stanje zalihe. Ne koriste se narudžbe, plaćanja ni popusti. Ne mijenjati Product.Price ni Product.StockQuantity.
+>
+> Historijske stavke ostaju snimci i ne preračunavaju se ako se kasnije promijeni cijena proizvoda.
+>
+> Primjer: proizvod cijene 20,00 i količina 3 daju LineAmount 60,00.
 
 ```csharp
 decimal total = 0m;
@@ -289,6 +372,17 @@ Da staviš `ProformaId = proforma.Id`, upisao bi 0 i veza bi bila kriva.
 
 ## 9. Upisi koliko stavki i koliki je zbir
 
+**Tekst iz ispita**
+
+> Za roditelja postaviti:
+>
+> - ItemsCount = broj stavki
+> - TotalAmount = suma svih LineAmount
+>
+> Primjer: uz drugu stavku od 300,00 dobija se TotalAmount 360,00 i ItemsCount 2.
+>
+> Lista nakon snimanja: broj stavki i ukupan iznos dolaze s backenda.
+
 ```csharp
 proforma.ItemsCount = request.Items.Count;
 proforma.TotalAmount = total;
@@ -306,6 +400,20 @@ Ova dva polja se ne računaju svaki put iznova na listi. Snime se, da lista mož
 ---
 
 ## 10. Jedno snimanje i vrati Id
+
+**Tekst iz ispita**
+
+> Dozvoljeno je koristiti tracked EF entitete i jedan SaveChangesAsync nakon svih provjera. Nije potrebno praviti vlastiti transakcijski framework.
+>
+> Ako je bilo koja stavka neispravna, proizvod ne postoji, broj je dupli, isti proizvod je naveden dvaput ili nedostaje napomena za predračun sa više od pet stavki, ne smije se snimiti ni roditelj ni stavke.
+>
+> CreatedAtUtc = serversko UTC sada.
+>
+> Zaliha proizvoda se ne mijenja.
+>
+> Uspjeh vraća novi Id.
+>
+> Snimanje: roditelj i stavke zajedno, atomičnost; zaliha se ne mijenja.
 
 ```csharp
 await ctx.SaveChangesAsync(ct);
@@ -343,6 +451,12 @@ Ako padne korak 2, koraci 3–7 se ne dešavaju.
 ---
 
 ## Šta korisnik vidi
+
+**Tekst iz ispita**
+
+> Osnovna validacija vraća 400. Dupli broj, ponovljen proizvod i nedostajuća napomena vraćaju 409 sa razumljivom porukom. Nepostojeći ProductId u stavci je 400; greška ne smije završiti kao FK ili 500 izuzetak.
+>
+> Komponenta prikazuje toast; interceptor samo loguje i prosljeđuje grešku. Može se koristiti postojeći getErrorMessage() helper.
 
 | Situacija | HTTP | Poruka |
 |-----------|------|--------|
