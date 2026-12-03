@@ -603,27 +603,28 @@ Dupli proizvod i unique broj **nisu** ovdje, jer moraju biti **409**.
 ```csharp
 namespace Market.Application.Modules.Sales.Proformas.Commands.Create;
 
-public sealed class CreateProformaCommandValidator : AbstractValidator<CreateProformaCommand>
+public sealed class CreateProformaCommandValidator
+    : AbstractValidator<CreateProformaCommand>
 {
     public CreateProformaCommandValidator()
     {
         RuleFor(x => x.Number)
-            .Must(v =>
-            {
-                var n = v?.Trim() ?? string.Empty;
-                return n.Length is >= 5 and <= 20 && n.StartsWith("PR-");
-            })
-            .WithMessage("Broj predračuna mora imati 5–20 znakova i počinjati sa PR-.");
+            .Cascade(CascadeMode.Stop)
+            .NotEmpty().WithMessage("Broj predračuna je obavezan.")
+            .Must(number => number.Trim().Length is >= 5 and <= ProformaEntity.Constraints.NumberMaxLength)
+                .WithMessage("Broj predračuna mora imati 5 do 20 znakova.")
+            .Must(number => number.Trim().StartsWith("PR-", StringComparison.Ordinal))
+                .WithMessage("Broj predračuna mora počinjati sa PR-.");
 
         RuleFor(x => x.CustomerName)
             .Cascade(CascadeMode.Stop)
-            .Must(v => !string.IsNullOrWhiteSpace(v))
-            .WithMessage("Kupac je obavezan.")
-            .Must(v => v!.Trim().Length <= ProformaEntity.Constraints.CustomerNameMaxLength)
-            .WithMessage("Kupac smije imati najviše 200 znakova.");
+            .NotEmpty().WithMessage("Kupac je obavezan.")
+            .Must(name => name.Trim().Length <= ProformaEntity.Constraints.CustomerNameMaxLength)
+                .WithMessage("Kupac smije imati najviše 200 znakova.");
 
         RuleFor(x => x.Note)
-            .Must(v => string.IsNullOrWhiteSpace(v) || v.Trim().Length <= ProformaEntity.Constraints.NoteMaxLength)
+            .Must(note => string.IsNullOrWhiteSpace(note)
+                || note.Trim().Length <= ProformaEntity.Constraints.NoteMaxLength)
             .WithMessage("Napomena smije imati najviše 500 znakova.");
 
         RuleFor(x => x.Items)
@@ -645,6 +646,10 @@ public sealed class CreateProformaCommandValidator : AbstractValidator<CreatePro
     }
 }
 ```
+
+**Zašto ovako, a ne jedan `Must`:** isti raspored kao kod rezervacija. `NotEmpty` pokriva prazan i whitespace unos. `CascadeMode.Stop` zaustavlja lanac, pa se `Trim()` ne zove na `null`. Dužina i prefiks imaju odvojene poruke. `StringComparison.Ordinal` drži prefiks **case-sensitive**: `PR-` prolazi, `pr-` ne prolazi. Brojevi dolaze iz `ProformaEntity.Constraints` (max 20 / 200 / 500, količina 1–1000), što je isti tekst kao u PDF-u.
+
+Dupli proizvod, unique broj i napomena kad ima više od pet stavki **ostaju 409 u handleru**. Ovaj validator i dalje vraća samo **400**.
 
 `ProformaEntity` je u `Market.Domain.Entities.Sales`. Application `GlobalUsings` trenutno uvozi Catalog, ne Sales — dodaj:
 
