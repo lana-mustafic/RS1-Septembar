@@ -917,13 +917,52 @@ Importuj `Observable` ako već nije. `list()` ne diraj.
 
 ### Korak 12 — Lista HTML (paginator)
 
-**Fajl:** `proformas.component.html`
+**Fajlovi:** `proformas.component.html` i, u istom trenutku, dva polja u `proformas.component.ts`.
 
-**Uzorak HTML-a nema.** Proizvodi i narudžbe koriste `<app-fit-paginator-bar [vm]="this" />` u `products.component.html`. To ne lijepiš ovdje. Kostur već ima `<mat-paginator [pageSizeOptions]="[5,10]">`. Samo dodaj `[length]`, `[pageIndex]`, `[pageSize]` i `(page)`.
+**Uzorak HTML-a nema.** Proizvodi i narudžbe koriste `<app-fit-paginator-bar [vm]="this" />` u `products.component.html`. To ne lijepiš ovdje. Kostur već ima `<mat-paginator [pageSizeOptions]="[5,10]">`. Na njega dodaješ `[length]`, `[pageIndex]`, `[pageSize]` i `(page)`.
 
 Tabela i kolone su gotove. Spoji paginator. PDF: početno **5**, opcije **5 i 10**. Datum pipe već ima `dd.MM.yyyy` i UTC. Napomena već ima `row.note || '-'`. Iznos već ima `number:'1.2-2'`.
 
-Zamijeni paginator:
+#### Zašto `ng serve` pukne čim sačuvaš samo HTML
+
+`tsconfig.json` ima `"strictTemplates": true`. Template smije čitati samo polja koja klasa stvarno ima.
+
+U kosturu već postoje `totalItems` i prazan `pageChanged(event: any)`. Zato `[length]="totalItems"` i `(page)="pageChanged($event)"` prolaze.
+
+`pageIndex` i `pageSize` u kosturu **ne postoje**. Čim ih HTML pročita, kompajler stane. Markup iz ovog koraka je ispravan. Pukne zato što klasa još nema ta dva polja (to je ostatak koraka 13).
+
+U terminalu piše otprilike ovo (broj reda je red na kojem stoji binding):
+
+```text
+error TS2339: Property 'pageIndex' does not exist on type 'ProformasComponent'.
+
+  [pageIndex]="pageIndex"
+  ~~~~~~~~~~~~~~~~~~~~~~~~
+
+error TS2339: Property 'pageSize' does not exist on type 'ProformasComponent'.
+
+  [pageSize]="pageSize"
+  ~~~~~~~~~~~~~~~~~~~~~~
+```
+
+U editoru je ista poruka na crveno u HTML-u. Nije greška u nazivu atributa. Material stvarno ima `pageIndex` i `pageSize`. Angular se žali što ih tvoja klasa nema.
+
+#### Šta upisati da greška nestane
+
+Prije HTML-a, ili u istom snimanju prije nego što compile stigne, u `proformas.component.ts` pored `totalItems = 0` dodaj:
+
+```ts
+totalItems = 0;
+pageSize = 5;
+pageIndex = 0;
+isLoading = false;
+```
+
+`pageSize = 5` je početna veličina iz PDF-a. `pageIndex = 0` je prva stranica. Material broji od nule: prva stranica je `0`, druga je `1`.
+
+`pageChanged` ne diraj u ovom koraku. Prazna metoda je dovoljna da `(page)` prođe kompajler. Posao te metode je korak 13.
+
+Tek onda zamijeni paginator:
 
 ```html
 <mat-paginator
@@ -935,13 +974,48 @@ Zamijeni paginator:
 </mat-paginator>
 ```
 
+Ako si HTML već snimila i terminal već javlja `TS2339`, ne briši atribute. Dodaj ova dva polja i sačekaj novi compile. Greška nestaje čim klasa ima `pageIndex` i `pageSize`.
+
+#### Šta koji atribut radi
+
+| Atribut | Čita sa klase | Značenje |
+|---|---|---|
+| `[length]` | `totalItems` | Ukupan broj predračuna u bazi, ne broj redova na ovoj strani. Dok je `0`, strelice su ugašene. To nije compile greška. |
+| `[pageIndex]` | `pageIndex` | Trenutna stranica. `0` je prva. |
+| `[pageSize]` | `pageSize` | Koliko redova tražiš. Početno `5`. Vrijednost mora biti `5` ili `10`. |
+| `[pageSizeOptions]` | literal `[5, 10]` | Padajući meni. PDF traži samo ove dvije opcije. |
+| `(page)` | `pageChanged($event)` | Klik na strelicu ili promjena veličine. `$event` je `PageEvent` i nosi `pageIndex` i `pageSize`. |
+
+`[pageIndex]` je jednosmjeran: klasa gura vrijednost u paginator. Klik sam ne upisuje novo stanje u klasu. To radi `(page)`. Dok je `pageChanged` prazan, klik se na sljedećem crtanju vrati na staru stranicu. To popravlja korak 13, ne HTML.
+
+#### Šta HTML namjerno ne radi
+
+`<table mat-table [dataSource]="rows">` crta cijeli niz `rows`. Paginator ga ne siječe. Ne dodaješ `#paginator`, ne vežeš paginator na `MatTableDataSource` i ne kopiraš `<app-fit-paginator-bar>`.
+
+Zato poslije ovog koraka i dalje vidiš `DEMO-0001` i `DEMO-0002`, a paginator piše `0 of 0`: `rows` su i dalje demo, `totalItems` je i dalje `0`, `load()` je i dalje prazan. To nije novi bug u HTML-u. Korak 13 zamijeni `rows` sa `res.items` i `totalItems` sa `res.totalItems`.
+
+Backend `paging.page` kreće od **1** (`SkipCount = (Page - 1) * PageSize`). U HTML ne pišeš `pageIndex + 1`. Taj `+1` ide u `load()` u koraku 13:
+
+```ts
+request.paging.page = this.pageIndex + 1;
+request.paging.pageSize = this.pageSize;
+```
+
+Ako `load()` pošalje `pageIndex` bez `+1`, prva stranica u UI-u (indeks `0`) traži stranicu `0`.
+
 **Ne dodaji** kolone Uredi/Obriši.
+
+#### Provjera da je compile greška nestala
+
+`ng serve` prolazi bez `TS2339` za `pageIndex` i `pageSize`. U klasi stoje `pageSize = 5` i `pageIndex = 0`. Lista smije i dalje pokazati demo redove, a paginator `0 of 0`, dok ne uradiš korak 13.
 
 ---
 
 ### Korak 13 — Lista TypeScript
 
 **Fajl:** `proformas.component.ts`
+
+Ako si u koraku 12 već upisala `pageSize = 5` i `pageIndex = 0`, nemoj ih pisati drugi put. Kod ispod ih koristi. `pageChanged` više ne smije ostati prazan: upisuje `event.pageIndex` i `event.pageSize`, pa zove `load()`.
 
 **Uzorak:** `products.component.ts` → `loadPagedData` (subscribe na `list`, uzmi `items` i `totalItems`) i `onCreate` (`router.navigate` na add). Brojevi stranice: `base-list-paged-component.ts`. Toast greške: `getErrorMessage` iz interceptora. Ne kopiraj `BaseListPagedComponent`. Ovdje se polja zovu `rows`, `pageIndex`, `pageSize`, `pageChanged`, a backend stranica je `pageIndex + 1`.
 
