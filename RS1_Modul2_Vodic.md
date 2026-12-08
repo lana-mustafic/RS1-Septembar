@@ -917,6 +917,8 @@ Importuj `Observable` ako već nije. `list()` ne diraj.
 
 ### Korak 12 — Lista HTML (paginator)
 
+Ako HTML već ima `[pageIndex]` i `[pageSize]`, a terminal javlja `TS2339`, ne diraj HTML. Idi na korak 13 i zamijeni cijeli `proformas.component.ts`.
+
 **Fajlovi:** `proformas.component.html` i, u istom trenutku, dva polja u `proformas.component.ts`.
 
 **Uzorak HTML-a nema.** Proizvodi i narudžbe koriste `<app-fit-paginator-bar [vm]="this" />` u `products.component.html`. To ne lijepiš ovdje. Kostur već ima `<mat-paginator [pageSizeOptions]="[5,10]">`. Na njega dodaješ `[length]`, `[pageIndex]`, `[pageSize]` i `(page)`.
@@ -1015,11 +1017,11 @@ Ako `load()` pošalje `pageIndex` bez `+1`, prva stranica u UI-u (indeks `0`) tr
 
 **Fajl:** `proformas.component.ts`
 
-Ako si u koraku 12 već upisala `pageSize = 5` i `pageIndex = 0`, nemoj ih pisati drugi put. Kod ispod ih koristi. `pageChanged` više ne smije ostati prazan: upisuje `event.pageIndex` i `event.pageSize`, pa zove `load()`.
+HTML iz koraka 12 je gotov. Njega ne diraš. Greška `TS2339` je u ovoj klasi: paginator traži `pageIndex` i `pageSize`, a kostur ta dva polja nema.
 
-**Uzorak:** `products.component.ts` → `loadPagedData` (subscribe na `list`, uzmi `items` i `totalItems`) i `onCreate` (`router.navigate` na add). Brojevi stranice: `base-list-paged-component.ts`. Toast greške: `getErrorMessage` iz interceptora. Ne kopiraj `BaseListPagedComponent`. Ovdje se polja zovu `rows`, `pageIndex`, `pageSize`, `pageChanged`, a backend stranica je `pageIndex + 1`.
+Otvori `proformas.component.ts` i zamijeni cijeli fajl ovim. Ako si u koraku 12 već dopisala samo `pageSize` i `pageIndex`, nemoj ih ostavljati pored ovog koda — cijela klasa ispod ih već sadrži.
 
-Zamijeni DEMO redove. `ProformasApiService.list()` već postoji.
+**Uzorak:** `products.component.ts` → `loadPagedData` (subscribe na `list`, uzmi `items` i `totalItems`) i `onCreate` (`router.navigate` na add). Brojevi stranice: `base-list-paged-component.ts`. Toast greške: `getErrorMessage` iz interceptora. Ne kopiraj `BaseListPagedComponent`. `ProformasApiService.list()` već postoji.
 
 ```ts
 import { Component, inject, OnInit } from '@angular/core';
@@ -1088,6 +1090,15 @@ export class ProformasComponent implements OnInit {
   }
 }
 ```
+
+Četiri stvari koje ovaj fajl radi:
+
+1. `pageSize = 5` i `pageIndex = 0` su brojevi koje HTML već čita. Čim postoje, `TS2339` nestane.
+2. `ngOnInit` odmah zove `load()`. `load()` pita `GET /Proformas` i u tabelu stavlja `res.items`. Demo redove zato brišeš: `rows` počinje kao prazan niz.
+3. `totalItems = res.totalItems` je onaj `[length]` na paginatoru. To je ukupan broj predračuna, pa paginator zna koliko ima stranica.
+4. Klik na strelicu uđe u `pageChanged`, upiše novu stranu i ponovo zove `load()`. U zahtjevu ide `pageIndex + 1`, jer paginator broji od 0, a backend od 1.
+
+Na početku je lista prazna. To je tačno, u bazi još nema predračuna. Paginator će pokazati drugu stranu tek kad snimiš više od pet.
 
 Prazna lista: HTML već ima *„Još nema snimljenih predračuna.“* **Nemoj** to tretirati kao grešku (nema toast).
 
