@@ -854,6 +854,8 @@ Zatim GET lista — vidiš jedan red, ne 500 grešku.
 
 ## 11. Frontend — korak po korak
 
+Tekst zadatka uz svaki dio ovog frontenda je u `Frontend-predracun-objasnjenje.md`. Ispod je redoslijed šta se upisuje u fajlove.
+
 Rute `/admin/proformas` i `/admin/proformas/add` već postoje. Komponente su u `AdminModule`.
 
 Gotove proforma forme **nema**. Kopiraš komad iz postojećeg ekrana i preimenuješ tipove i rute. Kostur predračuna je obična klasa (`rows`, `load()`, `pageChanged()`, `FormArray`). Ne nasljeđuj `BaseListPagedComponent` ni `BaseFormComponent`.
