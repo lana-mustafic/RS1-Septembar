@@ -1,6 +1,6 @@
 # Frontend predračuna — tekst ispita uz svaki dio
 
-Ovo je ista forma kao `CreateProformaCommandHandler-objasnjenje.md`, samo za Angular.
+Ovo je ista forma kao `CreateProformaCommandHandler-objasnjenje.md`, samo za Angular. Koji postojeći ekran kopiraš za svaki dio, i šta na njemu promijeniš, je u `Frontend-predracun-uzorci.md`.
 
 Ispod svakog dijela frontenda stoji **rečenica iz PDF-a**, pa kod koji tu rečenicu zatvara. Kod je isti kao u `RS1_Modul2_Vodic.md`, koraci 11–16. Ovdje je poenta da vidiš *zašto* taj komad postoji.
 

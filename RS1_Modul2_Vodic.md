@@ -864,6 +864,8 @@ Gotove proforma forme **nema**. Kopiraš komad iz postojećeg ekrana i preimenuj
 
 ### Odakle kopirati
 
+Za svaki dio: koji fajl otvoriš, šta tačno kopiraš i šta na tome promijeniš, piše u `Frontend-predracun-uzorci.md`. Tabela ispod je samo kratka mapa.
+
 | Šta lijepiš u predračun | Otvori | Šta uzmeš | Šta ostavi |
 |---|---|---|---|
 | `create()` u API servisu | `src/app/api-services/products/products-api.service.ts` → `create`. Isti red je u `orders-api.service.ts` → `create` | `return this.http.post<number>(this.baseUrl, payload);` | tip. `CreateProformaRequest` već stoji u `proformas-api.models.ts`. Ne vuci `CreateProductCommand` |
