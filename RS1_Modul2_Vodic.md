@@ -854,9 +854,9 @@ Zatim GET lista — vidiš jedan red, ne 500 grešku.
 
 ## 11. Frontend — korak po korak
 
-Tekst zadatka uz svaki dio ovog frontenda je u `Frontend-predracun-objasnjenje.md`. Ispod je redoslijed šta se upisuje u fajlove.
-
 Rute `/admin/proformas` i `/admin/proformas/add` već postoje. Komponente su u `AdminModule`.
+
+Tekst ispita i uzorak za kopiranje stoje u koraku koji taj dio piše.
 
 Gotove proforma forme **nema**. Kopiraš komad iz postojećeg ekrana i preimenuješ tipove i rute. Kostur predračuna je obična klasa (`rows`, `load()`, `pageChanged()`, `FormArray`). Ne nasljeđuj `BaseListPagedComponent` ni `BaseFormComponent`.
 
@@ -864,7 +864,9 @@ Gotove proforma forme **nema**. Kopiraš komad iz postojećeg ekrana i preimenuj
 
 ### Odakle kopirati
 
-Za svaki dio: koji fajl otvoriš, šta tačno kopiraš i šta na tome promijeniš, piše u `Frontend-predracun-uzorci.md`. Tabela ispod je samo kratka mapa.
+Na ispitu drži otvorene `orders-api.service.ts`, `products.component.ts`, `order-edit.component.ts` i `cart-page.component.ts`. Tabela kaže šta uzmeš. U koraku ispod je i sam kod iz uzorka, pa šta na njemu promijeniš.
+
+`PageRequest` u `page-request.ts` ima podrazumijevano `pageSize = 1000`. `new ListProformasRequest()` zato krene sa 1000. U `load()` obavezno stavi `pageSize = 5`.
 
 | Šta lijepiš u predračun | Otvori | Šta uzmeš | Šta ostavi |
 |---|---|---|---|
@@ -885,13 +887,43 @@ Za svaki dio: koji fajl otvoriš, šta tačno kopiraš i šta na tome promijeni�
 | Validatori `PR-`, duplikat, napomena preko 5 stavki | nema fajla | ne traži ih | `product-form.service.ts` → `createProductForm` ima samo `Validators.required`, `minLength`, `maxLength`, `min`, `max`. To je oblik, ne pravila predračuna |
 | Poruka cijele forme (`.form-error`) | nema fajla | klasa `.form-error` već postoji u `proforma-add.component.scss` | `login.component.html` ima `mat-error` uz jedan input, ne uz formu |
 
+Ovo ne kopiraš, čak i ako liči:
+
+- `BaseListPagedComponent` i `<app-fit-paginator-bar>`. Proizvodi nasljeđuju bazu. Predračun je obična klasa, paginator je već `<mat-paginator>`.
+- `order-edit` → `loadProducts`. To zove `ProductsApiService.list` sa `pageSize: 1000`. Ispit traži `ExamProductsApiService.lookup()`.
+- Popust 5% u `calculateItemTotals`. Predračun nema popust.
+- Dijalog u `removeItem` narudžbe. Skidanje reda iz forme nema modal.
+- `quantity: [item?.quantity || 1, ...]`. Jedinica kao početna količina je pretpostavka. Kod tebe količina kreće od `null`.
+- `unitPrice`, `subtotal`, `total` kao kontrole. Cijenu ne šalješ.
+- `cart-page` navigaciju na `/client/orders/:id` i `cart.clear()`. Ti se vraćaš na `/admin/proformas`.
+- `ProductFormService.getErrorMessage`. To čita grešku forme. Za toast sa servera koristiš `getErrorMessage` iz interceptora. Ime je isto, funkcija nije.
+- Edit, delete, filter, `GetById`. Predračun to nema.
+
 ---
 
 ### Korak 11 — API create metoda
 
 **Fajl:** `src/app/api-services/proformas/proformas-api.service.ts`
 
-**Uzorak:** `products-api.service.ts` → `create`, ili `orders-api.service.ts` → `create`. Kopiraj tijelo metode. U import dodaj `CreateProformaRequest` iz `proformas-api.models.ts`.
+**Tekst iz ispita**
+
+> POST /Proformas `{ "number": "PR-0001", "customerName": "Kupac d.o.o.", "note": "opcionalno", "items": [ { "productId": 1, "quantity": 3 } ] }`
+>
+> Uspjeh vraća novi Id.
+>
+> Backend prima samo broj, kupca, napomenu i parove ProductId/Quantity. UnitPrice, LineAmount, TotalAmount i ItemsCount ne smiju biti preuzeti iz klijentskog izračuna.
+
+**Uzorak:** `orders-api.service.ts` → `create`. Isti red je u `products-api.service.ts`. Kopiraj tijelo. U import dodaj `CreateProformaRequest` iz `proformas-api.models.ts`.
+
+Iz narudžbe:
+
+```ts
+create(payload: CreateOrderCommand): Observable<number> {
+  return this.http.post<number>(this.baseUrl, payload);
+}
+```
+
+Promijeni samo tip: `CreateOrderCommand` postaje `CreateProformaRequest`. Ne kopiraj `getById`, `update`, `changeStatus`. Toast u servis ne ide.
 
 Modeli `CreateProformaRequest` / `CreateProformaItemRequest` **već postoje**. Samo dopuni servis.
 
@@ -920,6 +952,26 @@ Importuj `Observable` ako već nije. `list()` ne diraj.
 ---
 
 ### Korak 12 — Lista HTML (paginator)
+
+**Tekst iz ispita**
+
+> Prikazati broj predračuna, datum kreiranja, kupca, napomenu, broj stavki i ukupan iznos. Ako napomena ne postoji, prikazati znak -. Iznos prikazati na dvije decimale, datum kao dd.MM.yyyy.
+>
+> Lista nema edit ni delete akcije niti pregled pojedinačnog predračuna. Iznad liste je dugme Novi predračun.
+>
+> Lista nakon snimanja: broj stavki i ukupan iznos dolaze s backenda.
+>
+> Prazna lista predračuna je očekivano stanje na početku.
+>
+> Povezati list komponentu i paginator s postojećim API-jem: početno 5 redova, opcije 5 i 10, sort CreatedAtUtc opadajuće pa Id opadajuće.
+>
+> Paginacija: FE paginator koristi dati BE paging, broj rezultata i opcije 5/10.
+
+Kolone su već u kosturu i poklapaju se sa rečenicama: `row.number`, `date:'dd.MM.yyyy':'UTC'`, `row.customerName`, `row.itemsCount`, `number:'1.2-2'`, `row.note || '-'`, prazan red *„Još nema snimljenih predračuna.“*, dugme **Novi predračun**. `itemsCount` i `totalAmount` samo iscrtavaš. Ne sabiraš ih u tabeli. Ne otvaraj `products.component.html` da bi kopirala kolone — tamo su Uredi i Obriši.
+
+Sort je već u backend handleru. Na frontendu ga ne pišeš.
+
+Spojenog `<mat-paginator>` nema nigdje u projektu. I predračun i rezervacije imaju samo `[pageSizeOptions]="[5,10]"`. Te opcije su već tačne. Na taj tag dopisuješ ostale atribute. `<app-fit-paginator-bar>` iz proizvoda ne lijepiš.
 
 Ako HTML već ima `[pageIndex]` i `[pageSize]`, a terminal javlja `TS2339`, ne diraj HTML. Idi na korak 13 i zamijeni cijeli `proformas.component.ts`.
 
@@ -1019,13 +1071,47 @@ Ako `load()` pošalje `pageIndex` bez `+1`, prva stranica u UI-u (indeks `0`) tr
 
 ### Korak 13 — Lista TypeScript
 
+**Tekst iz ispita**
+
+> U bazi nema početnih predračuna. Prazna lista je očekivana. Frontend demo redovi nisu stvarni predračuni i moraju se zamijeniti podacima API-ja.
+>
+> Prikaz prazne liste nije greška. Za test paginga potrebno je snimiti više od pet predračuna, a ne zadržati hardkodirane demo redove.
+>
+> GET /Proformas?paging.page=1&paging.pageSize=5
+
 **Fajl:** `proformas.component.ts`
+
+**Uzorak učitavanja** je `products.component.ts` → `loadPagedData`. Kopiraš oblik `subscribe`, ne klasu. Proizvodi nasljeđuju `BaseListPagedComponent` i imaju `startLoading`, `handlePageResult`, edit i delete. To ne ide ovdje.
+
+```ts
+this.api.list(this.request).subscribe({
+  next: (response) => {
+    this.handlePageResult(response);
+    this.stopLoading();
+  },
+  error: (err) => {
+    this.stopLoading('Failed to load products');
+  }
+});
+```
+
+`handlePageResult` u `base-list-paged-component.ts` radi `this.items = result.items` i `this.totalItems = result.totalItems`. Kod tebe `items` se zove `rows`.
+
+Ista baza broji stranicu od **1** (`this.paging.page = page`). `<mat-paginator>` broji od **0**. Zato u `load()` ide `this.pageIndex + 1`, a ne `event.pageIndex` direktno u `paging.page`.
+
+Dugme Novi je jedna linija iz `onCreate` u istom fajlu proizvoda. U kosturu se metoda zove `add()`:
+
+```ts
+this.router.navigate(['/admin/products/add']);
+```
+
+Ruta kod tebe je `/admin/proformas/add`. `onEdit` i `onDelete` ne kopiraš.
 
 HTML iz koraka 12 je gotov. Njega ne diraš. Greška `TS2339` je u ovoj klasi: paginator traži `pageIndex` i `pageSize`, a kostur ta dva polja nema.
 
 Otvori `proformas.component.ts` i zamijeni cijeli fajl ovim. Ako si u koraku 12 već dopisala samo `pageSize` i `pageIndex`, nemoj ih ostavljati pored ovog koda — cijela klasa ispod ih već sadrži.
 
-**Uzorak:** `products.component.ts` → `loadPagedData` (subscribe na `list`, uzmi `items` i `totalItems`) i `onCreate` (`router.navigate` na add). Brojevi stranice: `base-list-paged-component.ts`. Toast greške: `getErrorMessage` iz interceptora. Ne kopiraj `BaseListPagedComponent`. `ProformasApiService.list()` već postoji.
+`getErrorMessage` uvezi iz `../../../../core/interceptors/error-logging-interceptor.service`. `ProformasApiService.list()` već postoji.
 
 ```ts
 import { Component, inject, OnInit } from '@angular/core';
@@ -1115,7 +1201,29 @@ Nakon 6 predračuna u Swaggeru: strana 1 ima 5, strana 2 ima 1.
 
 ### Korak 14 — Validatori forme (zaglavlje, stavke, duplikat, napomena)
 
-**Uzorak ugrađenih validatora:** `src/app/modules/admin/catalogs/products/services/product-form.service.ts` → `createProductForm` (`Validators.required`, `maxLength`, `min`, `max`). Custom funkcije (`PR-`, cijeli broj 1–1000, duplikat proizvoda, napomena kad ima više od 5 stavki) **ne postoje** nigdje u projektu. Ove ispod pišeš. Grupa se pravi kao `initForm` u `order-edit.component.ts`, a `{ validators: [...] }` na cijelu formu order-edit nema — to je dodatak za duplikat i napomenu.
+**Tekst iz ispita**
+
+> Broj predračuna: nakon Trim 5–20 znakova i počinje sa PR- (case-sensitive).
+>
+> Kupac: obavezan, nakon Trim najviše 200 znakova.
+>
+> Napomena: nakon Trim najviše 500 znakova.
+>
+> Najmanje jedna stavka.
+>
+> Proizvod: obavezan i pozitivan ProductId; backend provjerava postojanje neobrisanog proizvoda.
+>
+> Količina: obavezna, cijeli broj od 1 do 1000 uključivo.
+>
+> Jedan proizvod smije se pojaviti najviše jednom u istom predračunu. Duplikat se odbija; nema automatskog spajanja i ništa se ne snima.
+>
+> Ako predračun ima više od pet stavki, napomena mora sadržavati barem jedan ne-whitespace znak nakon Trim. Pravilo zavisi isključivo od broja stavki.
+>
+> Ne traži se frontend uniqueness endpoint niti DB unique indeks. Backend provjerava jedinstvenost broja, Trim i case-insensitive, u handleru. Dupli broj vraća HTTP 409.
+
+`PR-` i `pr-` na frontu nisu isto: prefiks je case-sensitive, `pr-0001` ne prođe formu. Ako broj već postoji u bazi, forma je formalno ispravna, a 409 stigne u toast. Poseban poziv „da li je broj slobodan“ ne praviš.
+
+**Uzorak ugrađenih validatora:** `product-form.service.ts` → `createProductForm` (`Validators.required`, `maxLength`, `min`, `max`). To je oblik, ne tvoja pravila. Ne kopiraj minLength 3, cijenu ni kategoriju. Custom funkcije (`PR-`, cijeli broj 1–1000, duplikat, napomena preko 5 stavki, prazna lista) **ne postoje** nigdje. `Validators.min(1)` pušta `1.5`, zato količina ima svoju funkciju. `{ validators: [...] }` na cijelu formu order-edit nema — duplikat i napomena gledaju sve redove odjednom, pa stoje na formi, ne na jednom inputu.
 
 Dodaj na vrh `proforma-add.component.ts` (ili poseban fajl pored).
 
@@ -1170,23 +1278,67 @@ function noteRequiredWhenManyItems(control: AbstractControl): ValidationErrors |
   if (items && items.length > 5 && !note) return { noteRequired: true };
   return null;
 }
+
+function atLeastOneItem(control: AbstractControl): ValidationErrors | null {
+  const items = control.get('items') as FormArray | null;
+  if (!items || items.length < 1) return { emptyItems: true };
+  return null;
+}
 ```
 
-**Zašto form-level validator za duplikat i napomenu:** PDF traži poruke forme (TODO u HTML-u), ne nužno uz svaki input. CSS klasa `.form-error` već postoji u scss-u.
+**Zašto form-level validator za duplikat, praznu listu i napomenu:** PDF traži poruke forme (TODO u HTML-u), ne nužno uz svaki input. CSS klasa `.form-error` već postoji u scss-u. 5 stavki bez napomene prolazi. 6 bez napomene, ili 6 sa samo razmacima, ne prolazi. Dva reda istog proizvoda ostaju dva reda — količine se ne sabiraju.
 
 ---
 
 ### Korak 15 — Add HTML: greške forme i disabled Sačuvaj
 
+**Tekst iz ispita**
+
+> Frontend koristi lookup podatke za pregled i disabled dugme Sačuvaj dok forma nije ispravna.
+>
+> Tokom slanja dugme Sačuvaj mora biti onemogućeno.
+>
+> Prazna kolekcija se ne može snimiti.
+
 **Fajl:** `proforma-add.component.html`
 
-**Uzorak `mat-error`:** `order-edit.component.html`, polja proizvod i količina unutar `formArrayName="items"` (`itemGroup.get('productId')?.invalid` i isto za `quantity`). **Uzorak disabled:** isto dugme Sačuvaj, `[disabled]="form.invalid || isSaving || isLoading"`, ili `products-add.component.html` sa `[disabled]="form.invalid || isLoading"`. Blok `.form-error` za duplikat i napomenu nema uzorka. Stavi ga na TODO u ovom HTML-u. Klasa `.form-error` već postoji u `proforma-add.component.scss`.
+**Uzorak `mat-error`:** `order-edit.component.html`, unutar `formArrayName="items"`. Petlja tamo kaže `itemGroup`, kostur predračuna u `@for` kaže `item`. Poruku „Minimalno 1“ nemoj ostaviti — ispit traži cijeli broj od 1 do 1000.
 
-Kontrole već imaju `formControlName`. Dodaj `mat-error` na zaglavlje i stavke, blok za form-level greške (TODO), i `[disabled]` na submit.
+Iz narudžbe:
+
+```html
+<mat-error *ngIf="itemGroup.get('productId')?.invalid">
+  Proizvod je obavezan
+</mat-error>
+<mat-error *ngIf="itemGroup.get('quantity')?.invalid">
+  Minimalno 1
+</mat-error>
+```
+
+U predračun, unutar postojećeg `mat-form-field`:
+
+```html
+<mat-error *ngIf="item.get('productId')?.invalid && item.get('productId')?.touched">
+  Proizvod je obavezan.
+</mat-error>
+<mat-error *ngIf="item.get('quantity')?.invalid && item.get('quantity')?.touched">
+  Količina mora biti cijeli broj od 1 do 1000.
+</mat-error>
+```
+
+**Uzorak disabled:** `order-edit.component.html` ima `[disabled]="form.invalid || isSaving || isLoading"`. U `products-add.component.html` flag se zove `isLoading`. U predračunu je `isSaving`. `isLoading` nemoj dodavati, tog polja na add formi nema.
+
+Blok `.form-error` za duplikat, napomenu i praznu kolekciju nema uzorka. `login.component.html` ima `mat-error` uz jedan input. Klasa `.form-error` već postoji u `proforma-add.component.scss`. Stavi blokove na TODO ispod stavki.
 
 Ispod `formArray` TODO zamijeni sa:
 
 ```html
+@if (form.hasError('emptyItems') && form.touched) {
+  <div class="form-error">
+    <mat-icon>error</mat-icon>
+    Predračun mora imati najmanje jednu stavku.
+  </div>
+}
 @if (form.hasError('duplicateProducts') && form.touched) {
   <div class="form-error">
     <mat-icon>error</mat-icon>
@@ -1200,8 +1352,6 @@ Ispod `formArray` TODO zamijeni sa:
   </div>
 }
 ```
-
-Na količinu i proizvod u redu dodaj `mat-error`.
 
 Dugme:
 
@@ -1221,15 +1371,62 @@ Hint 0/500 na napomeni već postoji.
 
 ### Korak 16 — Add TypeScript: lookup, FormArray, iznosi, reset, save
 
+**Tekst iz ispita**
+
+> Zaglavlje sadrži broj predračuna, kupca i napomenu. Početno postoji jedna prazna stavka.
+>
+> Promjena proizvoda u redu osvježava prikazanu cijenu i briše prethodno unesenu količinu tog reda. Ponovni izbor istog Id-a ne resetuje unos. Promjena proizvoda ne utiče na druge redove ni na zaglavlje.
+>
+> Frontend računa pregled iznosa iz učitanog lookupa i trenutno unesenih količina. Za nepotpun red prikazati znak -, bez pretpostavljene količine. Ukupan pregled prikazati kada su svi redovi kompletni. Račun i validacija napomene osvježavaju se nakon add/remove i promjene unosa.
+>
+> Pregled iznosa: 150,00 × 2 i 20,00 × 3 daju ukupno 360,00 KM. Cijena koju klijent prikazuje nije autoritativna.
+>
+> GET /ExamProducts/lookup vraća sve neobrisane proizvode bez paginacije: id, name, price, stockQuantity.
+>
+> Nakon uspjeha vratiti se na listu i prikazati novi predračun. Pri grešci ostati na formi, sačuvati unose, prikazati toast i ponovo omogućiti pokušaj nakon ispravke.
+>
+> Komponenta prikazuje toast; interceptor samo loguje i prosljeđuje grešku. Može se koristiti postojeći getErrorMessage() helper.
+>
+> II modul nema brisanje predračuna niti zahtjev za potvrdnim modalom. Uklanjanje reda iz forme ne zahtijeva modal.
+
 **Fajl:** `proforma-add.component.ts`
 
-**Uzorak FormArray:** `order-edit.component.ts` — `createItemFormGroup`, `addItem`, `removeItem`, `calculateItemTotals` (`find` po `id` i `price * quantity`), `roundMoney`, `onSubmit` (`form.invalid`, `markAllAsTouched`, `isSaving`), `getRawValue`, toast i `onCancel`.
+**FormArray.** Otvori `order-edit.component.ts` → `createItemFormGroup`. Ostavi `fb.group`, `productId` sa `Validators.required`, `items.push` i `valueChanges`. Baci `id`, `unitPrice`, `subtotal`, `total` i početnu količinu `1`.
 
-**Uzorak payloada bez cijene:** `cart-page.component.ts` → `checkout`. Mapira samo `productId` i `quantity`, zove `create`, na uspjeh toast i `navigate`, na grešku vrati flag i toast.
+```ts
+productId: [item?.product?.productId || null, Validators.required],
+quantity: [item?.quantity || 1, [Validators.required, Validators.min(1)]],
+group.get('productId')?.valueChanges.subscribe(() => this.calculateItemTotals(group));
+```
 
-**Uzorak lookupa:** `exam-products-api.service.ts` → `lookup`. Ne kopiraj `loadProducts` iz order-edit.
+U narudžbi `valueChanges` samo preračuna iznos. Količinu ne briše. `previousId` pišeš ti: brišeš količinu samo kad je novi Id drugačiji. `removeItem` u narudžbi otvara dijalog — kod tebe je samo `removeAt` i `updateValueAndValidity()`.
 
-Reset količine (`previousId`) nema uzorka. U order-edit `valueChanges` samo preračuna iznos. Pravilo „isti Id ponovo ne resetuje količinu“ pišeš sam.
+**Lookup.** Metod `lookup()` u `exam-products-api.service.ts` je gotov. Samo je pozovi. `loadProducts` iz narudžbe ne kopiraj:
+
+```ts
+this.productsApi.list({ paging: { page: 1, pageSize: 1000 } }).subscribe({
+  next: (response) => { this.availableProducts = response.items; },
+});
+```
+
+Narudžba uzima `.items` sa stranice i puni `availableProducts`. Lookup vraća niz, a HTML predračuna već čita `products`. `stockQuantity` ne prikazuješ i ne šalješ.
+
+**Iznos.** Iz `calculateItemTotals` uzmi samo `find` po `id`, `product.price * quantity` i `roundMoney` (`Math.round(value * 100) / 100`). Popust `0.05` i `patchValue` u kontrole ne idu. `getOrderTotal` sabere nepotpun red kao 0. Kod tebe nepotpun red vraća `null`, pa HTML crta `-`.
+
+**Snimanje.** Iz `cart-page.component.ts` → `checkout` uzmi map stavki bez cijene i tok `flag = true` → `create` → na uspjeh toast, na grešku vrati flag. Iz `products-add.component.ts` → `save` / `onCancel` uzmi povratak na listu. Iz `order-edit` → `onSubmit` uzmi `if (form.invalid || isSaving) { markAllAsTouched(); return; }` i `getRawValue()`.
+
+| Korpa | Predračun |
+|---|---|
+| `checkingOut` | `isSaving` |
+| `ordersApi.create` | `ProformasApiService.create` |
+| samo `note` + `items` | `number`, `customerName`, `note`, `items` |
+| `cart.items()` | `form.getRawValue().items` |
+| `/client/orders/:id` i `cart.clear()` | `/admin/proformas`, formu na grešci ne resetuješ |
+| `err.error?.message` | `getErrorMessage(err)` iz interceptora |
+
+Import iz `proforma-add.component.ts` do `src/app` ima pet koraka, zato je `../../../../../core/interceptors/error-logging-interceptor.service`. Nijedna komponenta tu funkciju još ne zove. `ProductFormService.getErrorMessage` je druga funkcija.
+
+`onSubmit` narudžbe poslije provjere forme otvara dijalog „nema stavki, otkaži narudžbu“. To ne kopiraš. Prazna lista kod tebe drži formu neispravnom preko `atLeastOneItem`.
 
 Ključna pravila iz PDF-a:
 
@@ -1276,7 +1473,7 @@ export class ProformaAddComponent implements OnInit {
       note: ['', [noteMaxValidator]],
       items: this.fb.array<FormGroup>([]),
     },
-    { validators: [duplicateProductsValidator, noteRequiredWhenManyItems] },
+    { validators: [atLeastOneItem, duplicateProductsValidator, noteRequiredWhenManyItems] },
   );
 
   constructor() {
