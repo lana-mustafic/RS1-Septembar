@@ -17,33 +17,16 @@
       @for(item of items.controls; track item; let i=$index){
         <div class="item-row" [formGroupName]="i">
           <span class="index">{{i+1}}.</span>
-          <mat-form-field appearance="outline"><mat-label>Proizvod</mat-label><mat-select formControlName="productId">@for(product of products;track product.id){<mat-option [value]="product.id">{{product.name}}</mat-option>}</mat-select><mat-error *ngIf="item.get('productId')?.invalid && item.get('productId')?.touched">Proizvod je obavezan.</mat-error></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Proizvod</mat-label><mat-select formControlName="productId">@for(product of products;track product.id){<mat-option [value]="product.id">{{product.name}}</mat-option>}</mat-select></mat-form-field>
           <div class="readonly">{{productFor(i) ? (productFor(i)!.price | number:'1.2-2') + ' KM' : '-'}}</div>
-          <mat-form-field appearance="outline"><mat-label>Količina</mat-label><input matInput type="number" step="1" formControlName="quantity"><mat-error *ngIf="item.get('quantity')?.invalid && item.get('quantity')?.touched">Količina mora biti cijeli broj od 1 do 1000.</mat-error></mat-form-field>
+          <mat-form-field appearance="outline"><mat-label>Količina</mat-label><input matInput type="number" step="1" formControlName="quantity"></mat-form-field>
           <div class="readonly amount">{{lineAmountFor(i) === null ? '-' : (lineAmountFor(i)! | number:'1.2-2') + ' KM'}}</div>
           <button mat-icon-button type="button" title="Ukloni" (click)="removeItem(i)"><mat-icon>delete</mat-icon></button>
         </div>
       }
     </div>
-    @if (form.hasError('emptyItems') && form.touched) {
-      <div class="form-error">
-        <mat-icon>error</mat-icon>
-        Predračun mora imati najmanje jednu stavku.
-      </div>
-    }
-    @if (form.hasError('duplicateProducts') && form.touched) {
-      <div class="form-error">
-        <mat-icon>error</mat-icon>
-        Isti proizvod se ne smije pojaviti više puta.
-      </div>
-    }
-    @if (form.hasError('noteRequired') && form.touched) {
-      <div class="form-error">
-        <mat-icon>error</mat-icon>
-        Napomena je obavezna kada predračun ima više od pet stavki.
-      </div>
-    }
+    <!-- TODO (student): poruke o greskama forme (duplikat proizvoda, napomena, prazna kolekcija). -->
     <div class="summary"><span>Ukupan iznos</span><strong>{{totalAmount() === null ? '-' : (totalAmount()! | number:'1.2-2') + ' KM'}}</strong></div>
-    <div class="actions"><button mat-button type="button" (click)="cancel()">Odustani</button><button mat-flat-button color="primary" type="submit" [disabled]="form.invalid || isSaving"><mat-icon>save</mat-icon>Sačuvaj predračun</button></div>
+    <div class="actions"><button mat-button type="button" (click)="cancel()">Odustani</button><button mat-flat-button color="primary" type="submit" ><mat-icon>save</mat-icon>Sačuvaj predračun</button></div>
   </form>
 </section>
