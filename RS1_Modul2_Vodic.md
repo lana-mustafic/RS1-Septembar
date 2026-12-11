@@ -1439,16 +1439,72 @@ Ključna pravila iz PDF-a:
 - `updateValueAndValidity` poslije add/remove da se napomena i duplikat revalidiraju
 - uspjeh: toast + lista; greška: toast, ostani, `isSaving = false`
 
+Cijeli `proforma-add.component.ts` je u bloku ispod. Validatori su već unutra, pa se ne lijepe odvojeno iz Koraka 14.
+
 ```ts
 import { Component, inject, OnInit } from '@angular/core';
-import { FormArray, FormBuilder, FormGroup, Validators } from '@angular/forms';
+import {
+  AbstractControl, FormArray, FormBuilder, FormGroup, ValidationErrors, Validators,
+} from '@angular/forms';
 import { Router } from '@angular/router';
 import { ExamProductsApiService } from '../../../../../api-services/exam-products/exam-products-api.service';
 import { ExamProductLookupItem } from '../../../../../api-services/exam-products/exam-products-api.models';
 import { ProformasApiService } from '../../../../../api-services/proformas/proformas-api.service';
 import { ToasterService } from '../../../../../core/services/toaster.service';
 import { getErrorMessage } from '../../../../../core/interceptors/error-logging-interceptor.service';
-// + validator funkcije iz Koraka 14
+
+function prNumberValidator(control: AbstractControl): ValidationErrors | null {
+  const v = (control.value ?? '').toString().trim();
+  if (!v) return { required: true };
+  if (v.length < 5 || v.length > 20) return { length: true };
+  if (!v.startsWith('PR-')) return { prefix: true };
+  return null;
+}
+
+function customerValidator(control: AbstractControl): ValidationErrors | null {
+  const v = (control.value ?? '').toString().trim();
+  if (!v) return { required: true };
+  if (v.length > 200) return { maxlength: true };
+  return null;
+}
+
+function noteMaxValidator(control: AbstractControl): ValidationErrors | null {
+  const v = (control.value ?? '').toString().trim();
+  if (v.length > 500) return { maxlength: true };
+  return null;
+}
+
+function integerQuantityValidator(control: AbstractControl): ValidationErrors | null {
+  const v = control.value;
+  if (v === null || v === undefined || v === '') return { required: true };
+  if (!Number.isInteger(Number(v))) return { integer: true };
+  const n = Number(v);
+  if (n < 1 || n > 1000) return { range: true };
+  return null;
+}
+
+function duplicateProductsValidator(control: AbstractControl): ValidationErrors | null {
+  const items = control.get('items') as FormArray | null;
+  if (!items) return null;
+  const ids = items.controls
+    .map(c => c.get('productId')?.value)
+    .filter((id): id is number => id != null && id !== '');
+  if (ids.length !== new Set(ids).size) return { duplicateProducts: true };
+  return null;
+}
+
+function noteRequiredWhenManyItems(control: AbstractControl): ValidationErrors | null {
+  const items = control.get('items') as FormArray | null;
+  const note = (control.get('note')?.value ?? '').toString().trim();
+  if (items && items.length > 5 && !note) return { noteRequired: true };
+  return null;
+}
+
+function atLeastOneItem(control: AbstractControl): ValidationErrors | null {
+  const items = control.get('items') as FormArray | null;
+  if (!items || items.length < 1) return { emptyItems: true };
+  return null;
+}
 
 @Component({
   selector: 'app-proforma-add',
